@@ -1,0 +1,136 @@
+const express = require('express');
+const cors = require('cors');
+require('dotenv').config();
+const sequelize = require('./database.js');
+const { User } = require('./models.js');
+const { hashPassword, verifyPassword, createAccessToken } = require('./auth_utils.js');
+const { userLoginSchema, teacherCreateSchema } = require('./schemas.js');
+const checkinRouter = require('./routers/checkin.js');
+const chatbotRouter = require('./routers/chatbot.js');
+const teacherRouter = require('./routers/teacher.js');
+
+const app = express();
+
+// Middleware
+app.use(cors({
+  origin: "*",
+  credentials: true,
+  methods: ["*"],
+  allowedHeaders: ["*"]
+}));
+
+app.use(express.json());
+
+// Routes
+app.use(checkinRouter);
+app.use(chatbotRouter);
+app.use('/teacher', teacherRouter);
+
+// Auth routes
+app.post('/auth/login', async (req, res) => {
+  try {
+    const { error, value } = userLoginSchema.validate(req.body);
+    if (error) {
+      return res.status(400).json({ detail: error.details[0].message });
+    }
+
+    const userData = value;
+
+    const user = await User.findOne({
+      where: { username: userData.username }
+    });
+
+    if (!user || !verifyPassword(userData.password, user.hashed_password)) {
+      return res.status(401).json({ detail: "Tài khoản hoặc mật khẩu không chính xác" });
+    }
+
+    const accessToken = createAccessToken({
+      sub: user.username,
+      role: user.role,
+      student_id: user.student_id
+    });
+
+    return res.json({
+      access_token: accessToken,
+      token_type: "bearer",
+      role: user.role,
+      student_id: user.student_id
+    });
+  } catch (err) {
+    console.error("Lỗi đăng nhập:", err);
+    return res.status(500).json({ detail: "Có lỗi xảy ra khi đăng nhập." });
+  }
+});
+
+app.post('/auth/register-teacher', async (req, res) => {
+  try {
+    const { error, value } = teacherCreateSchema.validate(req.body);
+    if (error) {
+      return res.status(400).json({ detail: error.details[0].message });
+    }
+
+    const teacherData = value;
+
+    const existingUser = await User.findOne({
+      where: { username: teacherData.username }
+    });
+
+    if (existingUser) {
+      return res.status(400).json({ detail: "Tên đăng nhập đã tồn tại" });
+    }
+
+    await User.create({
+      username: teacherData.username,
+      hashed_password: hashPassword(teacherData.password),
+      role: "teacher",
+      student_id: null
+    });
+
+    return res.status(201).json({ message: "Tài khoản giáo viên đã được tạo thành công" });
+  } catch (err) {
+    console.error("Lỗi hệ thống:", err);
+    return res.status(500).json({ detail: `Lỗi hệ thống: ${err.message}` });
+  }
+});
+
+// Initialize database and create default admin
+async function initializeDatabase() {
+  try {
+    await sequelize.authenticate();
+    console.log('Kết nối database thành công.');
+
+    // Sync models (create tables if they don't exist)
+    await sequelize.sync({ alter: false });
+
+    // Create default admin account
+    const adminUser = await User.findOne({
+      where: { username: "admin" }
+    });
+
+    if (!adminUser) {
+      console.log("--- Creating default admin account ---");
+      await User.create({
+        username: "admin",
+        hashed_password: hashPassword("admin"),
+        role: "teacher",
+        student_id: null
+      });
+      console.log("--- Admin account created successfully (admin/admin) ---");
+    } else {
+      console.log("--- Admin account already exists ---");
+    }
+  } catch (error) {
+    console.error('Lỗi khởi tạo database:', error);
+  }
+}
+
+// Start server
+const PORT = process.env.PORT || 8000;
+
+initializeDatabase().then(() => {
+  app.listen(PORT, () => {
+    console.log(`Server đang chạy tại http://0.0.0.0:${PORT}`);
+  });
+});
+
+module.exports = app;
