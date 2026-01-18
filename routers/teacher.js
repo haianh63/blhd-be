@@ -1,6 +1,7 @@
 const express = require('express');
+const path = require('path');
 const { Op } = require('sequelize');
-const { Student, DailyBehavior, User, RiskLevel } = require('../models.js');
+const { Student, DailyBehavior, User, RiskLevel, MentalHealthCheckin } = require('../models.js');
 const { calculateTotalRiskScore } = require('../utils.js');
 const { hashPassword, generateRandomPassword } = require('../auth_utils.js');
 const { dailyBehaviorCreateSchema, studentCreateSchema, teacherCreateSchema } = require('../schemas.js');
@@ -162,6 +163,61 @@ router.get('/students/', async (req, res) => {
   } catch (err) {
     console.error("Lỗi:", err);
     return res.status(500).json({ detail: "Có lỗi xảy ra." });
+  }
+});
+
+router.get('/checkins/', async (req, res) => {
+  try {
+    const { student_id } = req.query;
+    
+    // Tạo điều kiện filter
+    const whereClause = {};
+    if (student_id) {
+      whereClause.student_id = student_id;
+    }
+
+    // Kiểm tra học sinh có tồn tại không (nếu có student_id)
+    if (student_id) {
+      const student = await Student.findByPk(student_id);
+      if (!student) {
+        return res.status(404).json({ detail: "Học sinh không tồn tại trên hệ thống" });
+      }
+    }
+
+    const checkins = await MentalHealthCheckin.findAll({
+      where: whereClause,
+      include: [{
+        model: Student,
+        attributes: ['student_id', 'full_name', 'class_id']
+      }],
+      order: [['created_at', 'DESC']]
+    });
+
+    // Helper function để chuyển đổi file_path thành URL
+    const convertPathToUrl = (filePath) => {
+      if (!filePath) return null;
+      // Lấy tên file từ đường dẫn
+      const fileName = path.basename(filePath);
+      // Trả về URL tương đối
+      return `/uploads/${fileName}`;
+    };
+
+    return res.json(checkins.map(c => ({
+      form_id: c.form_id,
+      student_id: c.student_id,
+      student_name: c.Student ? c.Student.full_name : null,
+      class_id: c.Student ? c.Student.class_id : null,
+      mood_rating: c.mood_rating,
+      open_feedback: c.open_feedback,
+      original_feedback: c.original_feedback,
+      file_path: convertPathToUrl(c.file_path),
+      file_type: c.file_type,
+      ai_sentiment: c.ai_sentiment,
+      created_at: c.created_at
+    })));
+  } catch (err) {
+    console.error("Lỗi:", err);
+    return res.status(500).json({ detail: "Có lỗi xảy ra khi lấy dữ liệu checkin." });
   }
 });
 

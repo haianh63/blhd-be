@@ -10,7 +10,7 @@ const studentCreateSchema = Joi.object({
 const checkinCreateSchema = Joi.object({
   student_id: Joi.string().required(),
   mood_rating: Joi.number().integer().min(1).max(5).required(),
-  open_feedback: Joi.string().required()
+  open_feedback: Joi.string().allow(null, '').optional()
 });
 
 const chatRequestSchema = Joi.object({

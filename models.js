@@ -58,6 +58,18 @@ const MentalHealthCheckin = sequelize.define('MentalHealthCheckin', {
   open_feedback: {
     type: DataTypes.TEXT,
   },
+  original_feedback: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
+  file_path: {
+    type: DataTypes.STRING(500),
+    allowNull: true,
+  },
+  file_type: {
+    type: DataTypes.ENUM('image', 'video', 'audio'),
+    allowNull: true,
+  },
   ai_sentiment: {
     type: DataTypes.STRING(50),
   },
