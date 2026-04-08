@@ -21,6 +21,16 @@ function createAccessToken(data) {
   return jwt.sign(payload, SECRET_KEY, { algorithm: ALGORITHM });
 }
 
+function createResetToken(username) {
+  const expire = Math.floor(Date.now() / 1000) + (15 * 60); // 15 minutes
+  const payload = {
+    sub: username,
+    purpose: "reset_password",
+    exp: expire
+  };
+  return jwt.sign(payload, SECRET_KEY, { algorithm: ALGORITHM });
+}
+
 function verifyToken(token) {
   try {
     return jwt.verify(token, SECRET_KEY);
@@ -42,6 +52,7 @@ module.exports = {
   hashPassword,
   verifyPassword,
   createAccessToken,
+  createResetToken,
   verifyToken,
   generateRandomPassword
 };

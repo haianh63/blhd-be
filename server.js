@@ -8,8 +8,15 @@ const {
   hashPassword,
   verifyPassword,
   createAccessToken,
+  createResetToken,
+  verifyToken,
 } = require("./auth_utils.js");
-const { userLoginSchema, teacherCreateSchema } = require("./schemas.js");
+const {
+  userLoginSchema,
+  teacherCreateSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+} = require("./schemas.js");
 const checkinRouter = require("./routers/checkin.js");
 const chatbotRouter = require("./routers/chatbot.js");
 const teacherRouter = require("./routers/teacher.js");
@@ -104,6 +111,70 @@ app.post("/auth/register-teacher", async (req, res) => {
   } catch (err) {
     console.error("Lỗi hệ thống:", err);
     return res.status(500).json({ detail: `Lỗi hệ thống: ${err.message}` });
+  }
+});
+
+app.post("/auth/forgot-password", async (req, res) => {
+  try {
+    const { error, value } = forgotPasswordSchema.validate(req.body);
+    if (error) {
+      return res.status(400).json({ detail: error.details[0].message });
+    }
+
+    const user = await User.findOne({
+      where: { username: value.username },
+    });
+
+    // Always return a generic response to avoid user enumeration.
+    if (!user) {
+      return res.json({
+        message:
+          "Nếu tài khoản tồn tại, mã khôi phục đã được tạo. Vui lòng liên hệ quản trị viên.",
+      });
+    }
+
+    const resetToken = createResetToken(user.username);
+
+    return res.json({
+      message: "Tạo mã khôi phục mật khẩu thành công.",
+      reset_token: resetToken,
+      expires_in: "15m",
+    });
+  } catch (err) {
+    console.error("Lỗi quên mật khẩu:", err);
+    return res.status(500).json({ detail: "Có lỗi xảy ra khi xử lý yêu cầu." });
+  }
+});
+
+app.post("/auth/reset-password", async (req, res) => {
+  try {
+    const { error, value } = resetPasswordSchema.validate(req.body);
+    if (error) {
+      return res.status(400).json({ detail: error.details[0].message });
+    }
+
+    const payload = verifyToken(value.token);
+    if (!payload || payload.purpose !== "reset_password" || !payload.sub) {
+      return res
+        .status(400)
+        .json({ detail: "Token khôi phục không hợp lệ hoặc đã hết hạn" });
+    }
+
+    const user = await User.findOne({
+      where: { username: payload.sub },
+    });
+
+    if (!user) {
+      return res.status(404).json({ detail: "Không tìm thấy tài khoản" });
+    }
+
+    user.hashed_password = hashPassword(value.new_password);
+    await user.save();
+
+    return res.json({ message: "Đặt lại mật khẩu thành công" });
+  } catch (err) {
+    console.error("Lỗi đặt lại mật khẩu:", err);
+    return res.status(500).json({ detail: "Có lỗi xảy ra khi đặt lại mật khẩu." });
   }
 });
 

@@ -38,11 +38,25 @@ const teacherCreateSchema = Joi.object({
   email: Joi.string().email().allow(null, '')
 });
 
+const forgotPasswordSchema = Joi.object({
+  username: Joi.string().required()
+});
+
+const resetPasswordSchema = Joi.object({
+  token: Joi.string().required(),
+  new_password: Joi.string().min(6).required(),
+  confirm_password: Joi.string().valid(Joi.ref('new_password')).required().messages({
+    'any.only': 'Xác nhận mật khẩu không khớp'
+  })
+});
+
 module.exports = {
   studentCreateSchema,
   checkinCreateSchema,
   chatRequestSchema,
   dailyBehaviorCreateSchema,
   userLoginSchema,
-  teacherCreateSchema
+  teacherCreateSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema
 };
